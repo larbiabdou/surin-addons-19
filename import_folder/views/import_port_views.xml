@@ -18,16 +18,16 @@
         <field name="name">import_port_view_tree</field>
         <field name="model">import.port</field>
         <field name="arch" type="xml">
-            <tree string="import_port_tree">
+            <list string="import_port_tree">
                 <field name="name"/>
-            </tree>
+            </list>
         </field>
     </record>
     <record id="import_port_action" model="ir.actions.act_window">
         <field name="name">Port of Embarkation</field>
         <field name="type">ir.actions.act_window</field>
         <field name="res_model">import.port</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
     </record>
 
     <!-- This Menu Item must have a parent and an action -->

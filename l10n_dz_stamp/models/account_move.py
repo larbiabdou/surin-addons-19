@@ -1,6 +1,4 @@
-from odoo import api, fields, models
-from odoo.tools.misc import clean_context, formatLang
-from odoo import api, fields, models, _, Command
+from odoo import api, fields, models, Command
 
 
 class AccountMove(models.Model):
@@ -15,6 +13,7 @@ class AccountMove(models.Model):
     total_ttc_without_stamp = fields.Float(
         string='Total_ttc_without_stamp',
         compute="compute_tax_stamp",
+        store=True,
         required=False)
 
     is_stamp_tax = fields.Boolean(
@@ -106,27 +105,20 @@ class AccountMove(models.Model):
         'invoice_line_ids.price_subtotal',
         'invoice_payment_term_id',
         'partner_id',
-        'currency_id', 'is_stamp_tax'
+        'currency_id', 'is_stamp_tax', 'tax_stamp_amount',
     )
     def _compute_tax_totals(self):
         super()._compute_tax_totals()
         for move in self:
-            if not move.tax_totals:  # journal entries, payments...
+            totals = move.tax_totals
+            if not totals or not move.is_stamp_tax or not move.tax_stamp_amount:
                 continue
-            if move.is_stamp_tax and move.amount_total > 0:
-                amount_untaxed = move.amount_untaxed
-                move.tax_totals['amount_stamp'] = move.tax_stamp_amount
-                move.tax_totals['formatted_amount_stamp'] = formatLang(self.env, move.tax_stamp_amount, currency_obj=move.currency_id)
-                if 'subtotals' in move.tax_totals and move.tax_totals['subtotals']:
-                    move.tax_totals['subtotals'][0]['formatted_amounts'] = formatLang(self.env, amount_untaxed - move.tax_stamp_amount, currency_obj=move.currency_id)
-                    move.tax_totals['subtotals'][0]['formatted_amount'] = formatLang(self.env, amount_untaxed - move.tax_stamp_amount, currency_obj=move.currency_id)
-                move.tax_totals['formatted_subtotal_amount'] = formatLang(self.env, amount_untaxed - move.tax_stamp_amount, currency_obj=move.currency_id)
-                move.tax_totals['total_ttc_without_stamp'] = formatLang(self.env, move.total_ttc_without_stamp, currency_obj=move.currency_id)
-
-            elif move.amount_total > 0:
-                if 'subtotals' in move.tax_totals and move.tax_totals['subtotals']:
-                    move.tax_totals['subtotals'][0]['formatted_amounts'] = formatLang(self.env, move.amount_untaxed, currency_obj=move.currency_id)
-                    move.tax_totals['formatted_subtotal_amount'] = formatLang(self.env, move.amount_untaxed, currency_obj=move.currency_id)
+            # the stamp is an untaxed invoice line: show it on its own row, not in the untaxed amount
+            totals['stamp_amount_currency'] = move.tax_stamp_amount
+            totals['base_amount_currency'] -= move.tax_stamp_amount
+            if totals.get('subtotals'):
+                totals['subtotals'][0]['base_amount_currency'] -= move.tax_stamp_amount
+            move.tax_totals = totals
 
     # @api.depends(
     #     'line_ids.matched_debit_ids.debit_move_id.move_id.payment_id.is_matched',

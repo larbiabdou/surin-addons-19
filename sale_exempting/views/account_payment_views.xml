@@ -3,7 +3,7 @@
     <record id="action_account_declared_payments" model="ir.actions.act_window">
             <field name="name">Declared Payments</field>
             <field name="res_model">account.payment</field>
-            <field name="view_mode">tree,kanban,form,graph,activity</field>
+            <field name="view_mode">list,kanban,form,graph,activity</field>
             <field name="context">{
                 'default_payment_type': 'inbound',
                 'default_partner_type': 'customer',
@@ -70,6 +70,6 @@
         </field>
     </record>
     <record id="account.menu_action_account_payments_receivable" model="ir.ui.menu">
-        <field name="groups_id" eval="[(4, ref('sale_exempting.can_view_real_invoices'))]"/>
+        <field name="group_ids" eval="[(4, ref('sale_exempting.can_view_real_invoices'))]"/>
     </record>
 </odoo>

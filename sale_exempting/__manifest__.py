@@ -1,6 +1,7 @@
 {
     'name': 'Sale exempting',
-    'version': '17.0',
+    'version': '19.0.1.0.0',
+    'license': 'LGPL-3',
     'summary': 'Sale exempting',
     'description': 'Sale exempting',
     'category': 'Contact',

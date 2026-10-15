@@ -132,9 +132,9 @@ class AccountMove(models.Model):
             if record.is_fictitious and record.move_type == 'out_invoice':
                 sale_type = ''
                 for line in record.invoice_line_ids:
-                    if line.product_id.sale_type == '' and line.product_id.detailed_type == 'product':
+                    if line.product_id.sale_type == '' and line.product_id.is_storable:
                         raise ValidationError(_('Sale type must not be empty in any product'))
-                    elif sale_type != '' and sale_type != line.product_id.sale_type and line.product_id.detailed_type == 'product':
+                    elif sale_type != '' and sale_type != line.product_id.sale_type and line.product_id.is_storable:
                         raise ValidationError(_('All product must have the same sale type'))
                     else:
                         sale_type = line.product_id.sale_type
@@ -166,7 +166,7 @@ class AccountMove(models.Model):
             if record.is_fictitious:
                 record.declaration_state = 'full'
             else:
-                if record.remaining_qty_not_declared == sum(line.quantity for line in record.invoice_line_ids.filtered(lambda line: line.product_id.detailed_type == 'product')):
+                if record.remaining_qty_not_declared == sum(line.quantity for line in record.invoice_line_ids.filtered(lambda line: line.product_id.is_storable)):
                     record.declaration_state = 'not_declared'
                 elif record.remaining_qty_not_declared != 0:
                     record.declaration_state = 'partially'
@@ -196,7 +196,7 @@ class AccountMove(models.Model):
             action.update({
                 'name': "Factures Fictives",
                 'domain': [('id', 'in', fictitious_invoices.ids)],
-                'view_mode': 'tree,form',
+                'view_mode': 'list,form',
             })
         return action
 
@@ -208,7 +208,7 @@ class AccountMove(models.Model):
                                                                   ('price_unit', '<', 0)])
         types_in_lines = []
         for line in self.invoice_line_ids:
-            if line.product_id.sale_type not in types_in_lines and line.product_id.detailed_type == 'product':
+            if line.product_id.sale_type not in types_in_lines and line.product_id.is_storable:
                 types_in_lines.append(line.product_id.sale_type)
         types_number = len(types_in_lines)
         for type in types:
@@ -278,7 +278,7 @@ class AccountMove(models.Model):
         domain = []
         if self.delivery_id:
             delivery_id = self.delivery_id
-            domain = [('id', 'in', delivery_id.move_ids_without_package.ids)]
+            domain = [('id', 'in', delivery_id.move_ids.ids)]
         elif self.real_invoice_id and self.real_invoice_id.delivery_id:
             delivery_id = self.real_invoice_id.delivery_id
             domain = [('sale_line_id', 'in', self.invoice_line_ids.real_line_id.sale_line_ids.ids), ('picking_id', '=', delivery_id.id)]
@@ -350,12 +350,12 @@ class AccountMoveLine(models.Model):
 
     def compute_remaining_qty(self):
         for record in self:
-            if record.product_id.detailed_type != 'product':
+            if not record.product_id.is_storable:
                 record.remaining_qty_not_declared = 0
             else:
                 fictitious_invoice_lines = self.env['account.move.line'].search([('move_id.real_invoice_id', '=', record.move_id.id),
                                                                                  ('product_id', '=', record.product_id.id),
-                                                                                 ('product_id.detailed_type', '=', 'product')])
+                                                                                 ('product_id.is_storable', '=', True)])
                 if fictitious_invoice_lines:
                     record.remaining_qty_not_declared = record.quantity - sum(line.quantity for line in fictitious_invoice_lines)
                 else:

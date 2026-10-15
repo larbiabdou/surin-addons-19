@@ -72,13 +72,14 @@ class TargetAchieve(models.Model):
                                   self.env.company.currency_id,
                                   help="Company currency field to show the"
                                        " monetary field.")
-    _sql_constraints = [
-        ('unique_combination', 'unique (name)',
-         "Similar Target for the same member already exists."),
-        ('check_user_target',
-         'CHECK(user_target > 0.0)',
-         "The Salesperson Target cannot be zero.",),
-    ]
+    _unique_combination = models.Constraint(
+        'unique (name)',
+        "Similar Target for the same member already exists.",
+    )
+    _check_user_target = models.Constraint(
+        'CHECK(user_target > 0.0)',
+        "The Salesperson Target cannot be zero.",
+    )
 
     @api.depends('sale_user_id', 'user_target')
     def _compute_team_target(self):

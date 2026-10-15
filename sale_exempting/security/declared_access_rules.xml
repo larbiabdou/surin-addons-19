@@ -21,30 +21,30 @@
 
         <!-- Neutre : ni vente client, ni journal réel, ni encaissement client -->
         <record id="account.account_move_see_all" model="ir.rule">
-            <field name="domain_force">[('is_fictitious', '=', False), ('journal_id.is_real', '=', False), ('move_type', 'not in', ('out_invoice', 'out_refund', 'out_receipt')), '|', ('payment_id', '=', False), ('payment_id.partner_type', '=', 'supplier')]</field>
+            <field name="domain_force">[('is_fictitious', '=', False), ('journal_id.is_real', '=', False), ('move_type', 'not in', ('out_invoice', 'out_refund', 'out_receipt')), '|', ('origin_payment_id', '=', False), ('origin_payment_id.partner_type', '=', 'supplier')]</field>
         </record>
         <record id="account.account_move_rule_group_readonly" model="ir.rule">
-            <field name="domain_force">[('is_fictitious', '=', False), ('journal_id.is_real', '=', False), ('move_type', 'not in', ('out_invoice', 'out_refund', 'out_receipt')), '|', ('payment_id', '=', False), ('payment_id.partner_type', '=', 'supplier')]</field>
+            <field name="domain_force">[('is_fictitious', '=', False), ('journal_id.is_real', '=', False), ('move_type', 'not in', ('out_invoice', 'out_refund', 'out_receipt')), '|', ('origin_payment_id', '=', False), ('origin_payment_id.partner_type', '=', 'supplier')]</field>
         </record>
         <record id="account.account_move_rule_group_invoice" model="ir.rule">
-            <field name="domain_force">[('is_fictitious', '=', False), ('journal_id.is_real', '=', False), ('move_type', 'not in', ('out_invoice', 'out_refund', 'out_receipt')), '|', ('payment_id', '=', False), ('payment_id.partner_type', '=', 'supplier')]</field>
+            <field name="domain_force">[('is_fictitious', '=', False), ('journal_id.is_real', '=', False), ('move_type', 'not in', ('out_invoice', 'out_refund', 'out_receipt')), '|', ('origin_payment_id', '=', False), ('origin_payment_id.partner_type', '=', 'supplier')]</field>
         </record>
         <record id="account.account_move_line_see_all" model="ir.rule">
-            <field name="domain_force">[('move_id.is_fictitious', '=', False), ('move_id.journal_id.is_real', '=', False), ('move_id.move_type', 'not in', ('out_invoice', 'out_refund', 'out_receipt')), '|', ('move_id.payment_id', '=', False), ('move_id.payment_id.partner_type', '=', 'supplier')]</field>
+            <field name="domain_force">[('move_id.is_fictitious', '=', False), ('move_id.journal_id.is_real', '=', False), ('move_id.move_type', 'not in', ('out_invoice', 'out_refund', 'out_receipt')), '|', ('move_id.origin_payment_id', '=', False), ('move_id.origin_payment_id.partner_type', '=', 'supplier')]</field>
         </record>
         <record id="account.account_move_line_rule_group_readonly" model="ir.rule">
-            <field name="domain_force">[('move_id.is_fictitious', '=', False), ('move_id.journal_id.is_real', '=', False), ('move_id.move_type', 'not in', ('out_invoice', 'out_refund', 'out_receipt')), '|', ('move_id.payment_id', '=', False), ('move_id.payment_id.partner_type', '=', 'supplier')]</field>
+            <field name="domain_force">[('move_id.is_fictitious', '=', False), ('move_id.journal_id.is_real', '=', False), ('move_id.move_type', 'not in', ('out_invoice', 'out_refund', 'out_receipt')), '|', ('move_id.origin_payment_id', '=', False), ('move_id.origin_payment_id.partner_type', '=', 'supplier')]</field>
         </record>
         <record id="account.account_move_line_rule_group_invoice" model="ir.rule">
-            <field name="domain_force">[('move_id.is_fictitious', '=', False), ('move_id.journal_id.is_real', '=', False), ('move_id.move_type', 'not in', ('out_invoice', 'out_refund', 'out_receipt')), '|', ('move_id.payment_id', '=', False), ('move_id.payment_id.partner_type', '=', 'supplier')]</field>
+            <field name="domain_force">[('move_id.is_fictitious', '=', False), ('move_id.journal_id.is_real', '=', False), ('move_id.move_type', 'not in', ('out_invoice', 'out_refund', 'out_receipt')), '|', ('move_id.origin_payment_id', '=', False), ('move_id.origin_payment_id.partner_type', '=', 'supplier')]</field>
         </record>
 
         <!-- Déclaré : factures déclarées et leurs paiements -->
         <record id="sale_exempting.account_rule_can_view_fictitious_invoices" model="ir.rule">
-            <field name="domain_force">['|', ('is_fictitious', '=', True), ('payment_id.is_fictitious', '=', True)]</field>
+            <field name="domain_force">['|', ('is_fictitious', '=', True), ('origin_payment_id.is_fictitious', '=', True)]</field>
         </record>
         <record id="sale_exempting.account_rule_can_view_fictitious_journal_item" model="ir.rule">
-            <field name="domain_force">['|', ('move_id.is_fictitious', '=', True), ('move_id.payment_id.is_fictitious', '=', True)]</field>
+            <field name="domain_force">['|', ('move_id.is_fictitious', '=', True), ('move_id.origin_payment_id.is_fictitious', '=', True)]</field>
         </record>
 
         <function name="write" model="ir.model.data">

@@ -3,7 +3,7 @@
     <data noupdate="1">
         <record id="product_product_service_stamp" model="product.product">
             <field name="name">Stamp Tax</field>
-            <field name="detailed_type">service</field>
+            <field name="type">service</field>
         </record>
     </data>
 </odoo>

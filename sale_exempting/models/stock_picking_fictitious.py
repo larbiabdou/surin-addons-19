@@ -12,7 +12,6 @@ class StcokPickingFictitious(models.Model):
         string='Invoice_id',
         required=False)
     name = fields.Char(string='Name', store=True, compute="compute_name")
-    state = fields.Selection()
     delivery_id = fields.Many2one(
         comodel_name='stock.picking',
         string='Delivery_id',
@@ -42,9 +41,6 @@ class StcokPickingFictitious(models.Model):
     state = fields.Selection(
         string='State',
         related='invoice_id.state',
-        selection=[('draft', 'Draft'),
-            ('posted', 'Posted'),
-            ('cancel', 'Cancelled'),],
         required=False, )
     
     company_id = fields.Many2one(
@@ -103,7 +99,7 @@ class StcokPickingFictitious(models.Model):
             'res_model': 'stock.move.line.fictitious',
             'name': "Detailed Operations",
             'domain': [('id', 'in', detailed_operation.ids)],
-            'view_mode': 'tree',
+            'view_mode': 'list',
             'type': 'ir.actions.act_window',
             'context': {'create': False},
         }
@@ -151,6 +147,7 @@ class stockMoveFictitious(models.Model):
 
 class stockMoveFictitous(models.Model):
     _name = 'stock.move.line.fictitious'
+    _description = 'Stock Move Line Fictitious'
 
     product_id = fields.Many2one(
         comodel_name='product.product',

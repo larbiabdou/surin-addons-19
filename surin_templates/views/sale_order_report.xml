@@ -296,8 +296,9 @@
             </div>
 
         </xpath>
-        <xpath expr="//h2" position="replace">
-
+        <!-- le type et le numéro du document sont déjà dans l'en-tête maison -->
+        <xpath expr="//t[@t-set='layout_document_title']" position="replace">
+            <t t-set="layout_document_title" t-value="''"/>
         </xpath>
         <xpath expr="//div[@id='informations']" position="replace">
             <div class="text-end" t-if="doc.date_order" name="invoice_date" style="margin-top:10px;margin-bottom:10px; margin-left:70px; font-family: Pt sans;font-size:10pt">
@@ -322,8 +323,11 @@
                         <div>
                             <table class="table table-sm table-borderless">
                                 <!-- Tax totals -->
-                                <t t-set="tax_totals" t-value="doc.tax_totals"/>
-                                <t t-call="sale.document_tax_totals"/>
+                                <t t-call="sale.document_tax_totals">
+                                    <t t-set="tax_totals" t-value="doc.tax_totals"/>
+                                    <t t-set="dz_order" t-value="doc"/>
+                                    <t t-set="currency" t-value="doc.currency_id"/>
+                                </t>
                             </table>
                         </div>
                     </td>
@@ -332,78 +336,58 @@
             </table>
         </xpath>
     </template>
+    <!-- Totaux (19.0) : dz_order n'est défini que par le rapport de devis (pas par le portail) -->
     <template id="document_sale_tax_totals_template_inherit" inherit_id="sale.document_tax_totals">
-        <xpath expr="//tr[hasclass('o_total')]" position="replace">
-            <tr t-if="doc.tax_stamp_amount > 0">
-                <td>
-                    <strong>Total TTC</strong>
-                </td>
-                <td class="text-end">
-                    <span t-out="tax_totals['total_ttc_without_stamp']">31.05</span>
-                </td>
-            </tr>
-            <tr t-if="doc.tax_stamp_amount > 0">
-                <td>
-                    <strong>Timbre Fiscal</strong>
-                </td>
-                <td class="text-end">
-                    <span t-out="tax_totals['formatted_amount_stamp']">31.05</span>
-                </td>
-            </tr>
-            <tr t-if="doc.tax_stamp_amount > 0" style="border-bottom:1px solid black">
-                <td>
-                    <strong>Net à payer</strong>
-                </td>
-                <td class="text-end">
-                    <span t-out="tax_totals['formatted_amount_total']">31.05</span>
-                </td>
-            </tr>
-            <tr t-else="" style="border-bottom:1px solid black">
-                <td>
-                    <strong>Total TTC Net</strong>
-                </td>
-                <td class="text-end">
-                    <span t-out="tax_totals['formatted_amount_total']">31.05</span>
-                </td>
-            </tr>
-        </xpath>
-        <xpath expr="//tr" position="replace">
-            <tr>
-                <td>
-                    <strong>Total HT Net</strong>
-                </td>
-
-                <td class="text-end">
-                    <span
-                            t-att-class="oe_subtotal_footer_separator"
-                            t-out="subtotal['formatted_amount']"
-                    >27.00
-                    </span>
-                </td>
-            </tr>
-        </xpath>
-        <xpath expr="//tr" position="before">
-            <t t-if="doc.discount_amount > 0">
+        <xpath expr="//tr[hasclass('o_subtotal')]" position="replace">
+            <t t-if="dz_order and dz_order.discount_amount > 0">
                 <tr>
-                    <td>
-                        <strong>Montant HT Brut</strong>
-                    </td>
-
+                    <td><strong>Montant HT Brut</strong></td>
+                    <td class="text-end"><span t-field="dz_order.total_without_discount">27.00</span></td>
+                </tr>
+                <tr>
+                    <td><strong>Remise</strong></td>
+                    <td class="text-end"><span t-field="dz_order.discount_amount">27.00</span></td>
+                </tr>
+            </t>
+            <tr t-if="subtotal['tax_groups']" class="o_subtotal">
+                <td><strong>Total HT Net</strong></td>
+                <td class="text-end">
+                    <span t-out="subtotal['base_amount_currency']"
+                          t-options='{"widget": "monetary", "display_currency": currency}'>27.00</span>
+                </td>
+            </tr>
+        </xpath>
+        <xpath expr="//tr[hasclass('o_total')]" position="replace">
+            <t t-set="dz_stamp" t-value="dz_order and dz_order.tax_stamp_amount or 0"/>
+            <t t-if="dz_stamp > 0">
+                <tr>
+                    <td><strong>Total TTC</strong></td>
                     <td class="text-end">
-                        <span t-field="doc.total_without_discount">27.00</span>
+                        <span t-out="tax_totals['total_amount_currency'] - dz_stamp"
+                              t-options='{"widget": "monetary", "display_currency": currency}'>31.05</span>
                     </td>
                 </tr>
                 <tr>
-                    <td>
-                        <strong>Remise</strong>
-                    </td>
-
+                    <td><strong>Timbre Fiscal</strong></td>
                     <td class="text-end">
-                        <span t-field="doc.discount_amount">27.00</span>
+                        <span t-out="dz_stamp" t-options='{"widget": "monetary", "display_currency": currency}'>31.05</span>
+                    </td>
+                </tr>
+                <tr class="o_total" style="border-bottom:1px solid black">
+                    <td><strong>Net à payer</strong></td>
+                    <td class="text-end">
+                        <span t-out="tax_totals['total_amount_currency']"
+                              t-options='{"widget": "monetary", "display_currency": currency}'>31.05</span>
                     </td>
                 </tr>
             </t>
-
+            <tr t-else="" class="o_total" style="border-bottom:1px solid black">
+                <td><strong>Total TTC Net</strong></td>
+                <td class="text-end">
+                    <span t-out="tax_totals['total_amount_currency']"
+                          t-options='{"widget": "monetary", "display_currency": currency}'>31.05</span>
+                </td>
+            </tr>
         </xpath>
     </template>
 </odoo>

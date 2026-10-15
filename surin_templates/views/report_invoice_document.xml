@@ -22,83 +22,79 @@
         <field name="paperformat_id" ref="paperformat_a4_custom"/>
         <field name="binding_model_id" eval="False"/>
     </record>
+    <!-- Totaux (19.0) : dz_invoice n'est défini que par la facture, pas par les bons de commande
+         qui utilisent aussi account.document_tax_totals -->
     <template id="document_tax_totals_template_inherit" inherit_id="account.document_tax_totals">
-        <xpath expr="//tr[hasclass('o_total')]" position="attributes">
-            <attribute name="style">font-family: Pt sans; font-size:12pt</attribute>
-        </xpath>
-        <xpath expr="//tr[hasclass('o_total')]" position="replace">
-            <tr t-if="o.tax_stamp_amount > 0" style="font-family: Pt sans;font-size:12pt">
-                <td><strong>Total TTC</strong></td>
-                <td  class="text-end">
-                    <span t-out="tax_totals['total_ttc_without_stamp']">31.05</span>
-                </td>
-            </tr>
-            <tr t-if="o.tax_stamp_amount > 0" style="font-family: Pt sans;font-size:12pt">
-                <td><strong>Timbre Fiscal</strong></td>
-                <td  class="text-end">
-                    <span t-out="tax_totals['formatted_amount_stamp']">31.05</span>
-                </td>
-            </tr>
-            <tr t-if="o.tax_stamp_amount > 0" style="border-bottom:1px solid black; font-family: Pt sans;font-size:12pt">
-                <td><strong>Net à payer</strong></td>
-                <td  class="text-end">
-                    <span t-out="tax_totals['formatted_amount_total']">31.05</span>
-                </td>
-            </tr>
-            <tr t-else="" style="border-bottom:1px solid black; font-family: Pt sans;font-size:12pt">
-                <td><strong>Total TTC Net</strong></td>
-                <td  class="text-end">
-                    <span t-out="tax_totals['formatted_amount_total']">31.05</span>
-                </td>
-            </tr>
-        </xpath>
-        <xpath expr="//tr" position="attributes">
-            <attribute name="style">font-family: Pt sans;font-size:12pt</attribute>
-        </xpath>
-        <xpath expr="//tr" position="replace">
-            <tr style="font-family: Pt sans;font-size:12pt">
-                <td><strong >Total HT Net</strong></td>
-
-                <td class="text-end">
-                    <span
-                        t-att-class="oe_subtotal_footer_separator"
-                        t-out="subtotal['formatted_amount']"
-                    >27.00</span>
-                </td>
-            </tr>
-        </xpath>
-        <xpath expr="//tr" position="before">
-            <t t-if="o.discount_amount > 0">
+        <xpath expr="//tr[hasclass('o_subtotal')]" position="replace">
+            <t t-if="dz_invoice and dz_invoice.discount_amount > 0">
                 <tr style="font-family: Pt sans;font-size:12pt">
                     <td><strong>Montant HT Brut</strong></td>
-
                     <td class="text-end">
-                        <span t-field="o.total_without_discount">27.00</span>
+                        <span t-field="dz_invoice.total_without_discount">27.00</span>
                     </td>
                 </tr>
                 <tr style="font-family: Pt sans;font-size:12pt">
                     <td><strong>Remise</strong></td>
-
                     <td class="text-end">
-                        <span t-field="o.discount_amount">27.00</span>
+                        <span t-field="dz_invoice.discount_amount">27.00</span>
                     </td>
                 </tr>
             </t>
-
+            <tr t-if="subtotal['tax_groups']" class="o_subtotal" style="font-family: Pt sans;font-size:12pt">
+                <td><strong>Total HT Net</strong></td>
+                <td class="text-end">
+                    <span t-out="subtotal['base_amount_currency']"
+                          t-options='{"widget": "monetary", "display_currency": currency}'>27.00</span>
+                </td>
+            </tr>
         </xpath>
-    </template>
-    <template id="tax_groups_totals" inherit_id="account.tax_groups_totals">
-        <xpath expr="//t/tr/t/td" position="replace">
-            <td style="font-family: Pt sans;font-size:12pt"><strong>TVA</strong></td>
-        </xpath>
-        <xpath expr="//t/tr/t[2]/td" position="replace">
-            <td style="font-family: Pt sans;font-size:12pt"><strong>TVA</strong></td>
-        </xpath>
-        <xpath expr="//t/tr" position="attributes">
+        <xpath expr="//tr[hasclass('o_taxes')]" position="attributes">
             <attribute name="style">font-family: Pt sans;font-size:12pt</attribute>
+        </xpath>
+        <xpath expr="//tr[hasclass('o_taxes')]/t[1]/td[1]" position="replace">
+            <td><strong>TVA</strong></td>
+        </xpath>
+        <xpath expr="//tr[hasclass('o_taxes')]/t[2]/td[1]" position="replace">
+            <td><strong>TVA</strong></td>
+        </xpath>
+        <xpath expr="//tr[hasclass('o_total')]" position="replace">
+            <t t-set="dz_stamp" t-value="dz_invoice and dz_invoice.tax_stamp_amount or 0"/>
+            <t t-if="dz_stamp > 0">
+                <tr style="font-family: Pt sans;font-size:12pt">
+                    <td><strong>Total TTC</strong></td>
+                    <td class="text-end">
+                        <span t-out="tax_totals['total_amount_currency'] - dz_stamp"
+                              t-options='{"widget": "monetary", "display_currency": currency}'>31.05</span>
+                    </td>
+                </tr>
+                <tr style="font-family: Pt sans;font-size:12pt">
+                    <td><strong>Timbre Fiscal</strong></td>
+                    <td class="text-end">
+                        <span t-out="dz_stamp"
+                              t-options='{"widget": "monetary", "display_currency": currency}'>31.05</span>
+                    </td>
+                </tr>
+                <tr class="o_total" style="border-bottom:1px solid black; font-family: Pt sans;font-size:12pt">
+                    <td><strong>Net à payer</strong></td>
+                    <td class="text-end">
+                        <span t-out="tax_totals['total_amount_currency']"
+                              t-options='{"widget": "monetary", "display_currency": currency}'>31.05</span>
+                    </td>
+                </tr>
+            </t>
+            <tr t-else="" class="o_total" style="border-bottom:1px solid black; font-family: Pt sans;font-size:12pt">
+                <td><strong>Total TTC Net</strong></td>
+                <td class="text-end">
+                    <span t-out="tax_totals['total_amount_currency']"
+                          t-options='{"widget": "monetary", "display_currency": currency}'>31.05</span>
+                </td>
+            </tr>
         </xpath>
     </template>
     <template id="report_invoice_document" inherit_id="account.report_invoice_document">
+        <xpath expr="//t[@t-set='forced_vat']" position="after">
+            <t t-set="dz_invoice" t-value="o"/>
+        </xpath>
         <xpath expr="//t[@t-if='print_with_payments']" position="replace">
 
         </xpath>
@@ -253,8 +249,9 @@
             </div>
 
         </xpath>
-        <xpath expr="//h2" position="replace">
-
+        <!-- le type et le numéro du document sont déjà dans l'en-tête maison -->
+        <xpath expr="//t[@t-set='layout_document_title']" position="replace">
+            <t t-set="layout_document_title" t-value="''"/>
         </xpath>
         <xpath expr="//div[@id='informations']" position="replace">
             <div class="text-end" t-if="o.invoice_date" name="invoice_date" style="margin-top:-35px;margin-bottom:10px; margin-left:70px; font-family: Pt sans; font-size:10pt">

@@ -1,66 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates xml:space="preserve">
+    <!-- Timbre fiscal : ligne dédiée avant le total (le montant HT l'exclut déjà, cf. _compute_tax_totals) -->
     <t t-inherit="account.TaxTotalsField" t-inherit-mode="extension">
-        <xpath expr="//table/tbody/t/tr/td[2]" position="replace">
-
-            <td class="o_list_monetary" t-if="'formatted_subtotal_amount' in totals and totals.formatted_subtotal_amount !== 0">
-                <span
-                            name="amount_sub_total"
-                            t-att-class="Object.keys(totals.groups_by_subtotal).length > 0 ? 'oe_subtotal_footer_separator' : ''"
-                            t-out="totals.formatted_subtotal_amount"
-                            style="font-size: 1.3em; font-weight: bold; white-space: nowrap;"
-                        />
-            </td>
-            <t t-elif="'formatted_amounts' in subtotal and subtotal['formatted_amounts'] !== 0">
-                <td class="o_list_monetary">
-                            <span t-att-name="subtotal['name']" style="white-space: nowrap; font-weight: bold;" t-out="subtotal['formatted_amounts']"/>
-                        </td>
-            </t>
-            <t t-else="">
-                <td class="o_list_monetary">
-                            <span t-att-name="subtotal['name']" style="white-space: nowrap; font-weight: bold;" t-out="subtotal['formatted_amount']"/>
-                        </td>
-
-            </t>
-
-        </xpath>
-        <xpath expr="//table/tbody/tr[2]" position="replace">
-            <tr>
-                    <td class="o_td_label">
-                        <label class="o_form_label o_tax_total_label">Total</label>
-                    </td>
-
-                    <td class="o_list_monetary" t-if="'formatted_amount_totals' in totals and totals.formatted_amount_totals !== 0">
-                        <span
-                            name="amount_total"
-                            t-att-class="Object.keys(totals.groups_by_subtotal).length > 0 ? 'oe_subtotal_footer_separator' : ''"
-                            t-out="totals.formatted_amount_totals"
-                            style="font-size: 1.3em; font-weight: bold; white-space: nowrap;"
-                        />
-                    </td>
-                    <td class="o_list_monetary" t-else="">
-                        <span
-                            name="amount_total"
-                            t-att-class="Object.keys(totals.groups_by_subtotal).length > 0 ? 'oe_subtotal_footer_separator' : ''"
-                            t-out="totals.formatted_amount_total"
-                            style="font-size: 1.3em; font-weight: bold; white-space: nowrap;"
-                        />
-                    </td>
-                </tr>
-        </xpath>
-        <xpath expr="//table/tbody/tr[2]" position="before">
-            <tr t-if="'formatted_amount_stamp' in totals and totals.formatted_amount_stamp !== 0">
+        <xpath expr="//tr[td/span[@name='amount_total']]" position="before">
+            <tr t-if="totals.stamp_amount_currency">
                 <td class="o_td_label">
-                    <label class="o_form_label o_tax_total_label">Timbre Fiscal</label>
+                    <label class="o_form_label o_tax_total_label">Timbre fiscal</label>
                 </td>
-
                 <td class="o_list_monetary">
-                    <span
-                        name="amount_total"
-                        t-att-class="Object.keys(totals.groups_by_subtotal).length > 0 ? 'oe_subtotal_footer_separator' : ''"
-                        t-out="totals.formatted_amount_stamp"
-                        style="font-size: 1.3em; font-weight: bold; white-space: nowrap;"
-                    />
+                    <span name="amount_stamp" style="white-space: nowrap;"
+                          t-out="formatMonetary(totals.stamp_amount_currency)"/>
                 </td>
             </tr>
         </xpath>

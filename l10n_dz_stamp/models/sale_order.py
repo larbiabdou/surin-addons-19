@@ -1,6 +1,4 @@
-from odoo import api, fields, models, _
-from odoo.tools.misc import clean_context, formatLang
-from collections import defaultdict
+from odoo import api, fields, models, Command
 
 
 class SaleOrder(models.Model):
@@ -18,6 +16,7 @@ class SaleOrder(models.Model):
     total_ttc_without_stamp = fields.Float(
         string='Total_ttc_without_stamp',
         compute="compute_tax_stamp",
+        store=True,
         required=False)
 
     @api.onchange('payment_mode')
@@ -81,7 +80,7 @@ class SaleOrder(models.Model):
                         'order_id': order._origin.id,
                         'product_id': product_stamp.id,
                         'sequence': 999,
-                        'tax_id': False,
+                        'tax_ids': False,
                         'price_unit': tax_stamp_amount
                     }
                     self.env['sale.order.line'].create(vals)
@@ -101,9 +100,9 @@ class SaleOrder(models.Model):
                 order.tax_stamp_amount = 0
                 order.total_ttc_without_stamp = order.amount_total
 
-    @api.depends('order_line.price_subtotal', 'order_line.price_tax', 'order_line.price_total', 'is_stamp_tax')
+    @api.depends('order_line.price_subtotal', 'currency_id', 'company_id', 'payment_term_id', 'is_stamp_tax')
     def _compute_amounts(self):
-        super(SaleOrder, self)._compute_amounts()
+        super()._compute_amounts()
         for order in self:
             if order.is_stamp_tax and order.amount_total > 0:
                 order.amount_untaxed -= order.tax_stamp_amount
@@ -111,96 +110,64 @@ class SaleOrder(models.Model):
                 order.tax_stamp_amount = 0
 
     @api.depends_context('lang')
-    @api.depends('order_line.tax_id', 'order_line.price_unit', 'amount_total', 'amount_untaxed', 'currency_id', 'is_stamp_tax')
+    @api.depends('order_line.price_subtotal', 'currency_id', 'company_id', 'payment_term_id', 'is_stamp_tax', 'tax_stamp_amount')
     def _compute_tax_totals(self):
         super()._compute_tax_totals()
         for order in self:
-            if order.is_stamp_tax and order.amount_total > 0:
-                amount_untaxed = order.amount_untaxed
-                order.tax_totals['amount_stamp'] = order.tax_stamp_amount
-                order.tax_totals['formatted_amount_stamp'] = formatLang(self.env, order.tax_stamp_amount, currency_obj=order.currency_id)
-                if 'subtotals' in order.tax_totals and order.tax_totals['subtotals']:
-                    order.tax_totals['subtotals'][0]['formatted_amounts'] = formatLang(self.env, amount_untaxed, currency_obj=order.currency_id)
-                    order.tax_totals['subtotals'][0]['formatted_amount'] = formatLang(self.env, amount_untaxed, currency_obj=order.currency_id)
-                order.tax_totals['formatted_subtotal_amount'] = formatLang(self.env, amount_untaxed, currency_obj=order.currency_id)
-                order.tax_totals['total_ttc_without_stamp'] = formatLang(self.env, order.total_ttc_without_stamp, currency_obj=order.currency_id)
-            elif order.amount_total > 0:
-                if 'subtotals' in order.tax_totals and order.tax_totals['subtotals']:
-                    order.tax_totals['subtotals'][0]['formatted_amounts'] = formatLang(self.env, order.amount_untaxed, currency_obj=order.currency_id)
-                order.tax_totals['formatted_subtotal_amount'] = formatLang(self.env, order.amount_untaxed, currency_obj=order.currency_id)
+            totals = order.tax_totals
+            if not totals or not order.is_stamp_tax or not order.tax_stamp_amount:
+                continue
+            totals['stamp_amount_currency'] = order.tax_stamp_amount
+            totals['base_amount_currency'] -= order.tax_stamp_amount
+            if totals.get('subtotals'):
+                totals['subtotals'][0]['base_amount_currency'] -= order.tax_stamp_amount
+            order.tax_totals = totals
 
 
 class SaleOrderDiscount(models.TransientModel):
     _inherit = 'sale.order.discount'
 
+    def _stamp_product(self):
+        return self.env.ref('surin_l10n_dz.product_product_service_stamp', raise_if_not_found=False)
+
     def action_apply_discount(self):
-        product_stamp = self.env.ref('surin_l10n_dz.product_product_service_stamp', raise_if_not_found=False)
         self.ensure_one()
         self = self.with_company(self.company_id)
         if self.discount_type == 'sol_discount':
-            self.sale_order_id.order_line.filtered(lambda l: l.product_id.id != product_stamp.id).write({'discount': self.discount_percentage*100})
+            stamp = self._stamp_product()
+            self.sale_order_id.order_line.filtered(lambda l: l.product_id != stamp).write(
+                {'discount': self.discount_percentage * 100})
         else:
             self._create_discount_lines()
         self.sale_order_id.compute_tax_stamp()
 
     def _create_discount_lines(self):
-        """Create SOline(s) according to wizard configuration"""
+        """Same as sale.order.discount in 19.0, without the stamp line in the discount base."""
         self.ensure_one()
+        self = self.with_context(lang=self.sale_order_id._get_lang())
+        discount_product = self._get_discount_product()
+        if self.discount_type == 'so_discount':
+            amount_type, amount = 'percent', self.discount_percentage * 100.0
+        else:
+            amount_type, amount = 'fixed', self.discount_amount
 
-        discount_product = self.company_id.sale_discount_product_id
-        product_stamp = self.env.ref('surin_l10n_dz.product_product_service_stamp', raise_if_not_found=False)
-        if not discount_product:
-            self.company_id.sale_discount_product_id = self.env['product.product'].create(
-                self._prepare_discount_product_values()
-            )
-            discount_product = self.company_id.sale_discount_product_id
+        order = self.sale_order_id
+        stamp = self._stamp_product()
+        AccountTax = self.env['account.tax']
+        order_lines = order.order_line.filtered(lambda x: not x.display_type and x.product_id != stamp)
+        base_lines = [line._prepare_base_line_for_taxes_computation() for line in order_lines]
+        AccountTax._add_tax_details_in_base_lines(base_lines, order.company_id)
+        AccountTax._round_base_lines_tax_details(base_lines, order.company_id)
 
-        if self.discount_type == 'amount':
-            vals_list = [
-                self._prepare_discount_line_values(
-                    product=discount_product,
-                    amount=self.discount_amount,
-                    taxes=self.env['account.tax'],
-                )
-            ]
-        else: # so_discount
-            total_price_per_tax_groups = defaultdict(float)
-            for line in self.sale_order_id.order_line:
-                if not line.product_uom_qty or not line.price_unit or line.product_id.id == product_stamp.id:
-                    continue
-
-                total_price_per_tax_groups[line.tax_id] += line.price_subtotal
-
-            if not total_price_per_tax_groups:
-                # No valid lines on which the discount can be applied
-                return
-            elif len(total_price_per_tax_groups) == 1:
-                # No taxes, or all lines have the exact same taxes
-                taxes = next(iter(total_price_per_tax_groups.keys()))
-                subtotal = total_price_per_tax_groups[taxes]
-                vals_list = [{
-                    **self._prepare_discount_line_values(
-                        product=discount_product,
-                        amount=subtotal * self.discount_percentage,
-                        taxes=taxes,
-                        description=_(
-                            "Discount: %(percent)s%%",
-                            percent=self.discount_percentage*100
-                        ),
-                    ),
-                }]
-            else:
-                vals_list = [
-                    self._prepare_discount_line_values(
-                        product=discount_product,
-                        amount=subtotal * self.discount_percentage,
-                        taxes=taxes,
-                        description=_(
-                            "Discount: %(percent)s%%"
-                            "- On products with the following taxes %(taxes)s",
-                            percent=self.discount_percentage*100,
-                            taxes=", ".join(taxes.mapped('name'))
-                        ),
-                    ) for taxes, subtotal in total_price_per_tax_groups.items()
-                ]
-        return self.env['sale.order.line'].create(vals_list)
+        global_discount_base_lines = AccountTax._prepare_global_discount_lines(
+            base_lines=base_lines,
+            company=self.company_id,
+            amount_type=amount_type,
+            amount=amount,
+            computation_key=f'global_discount,{self.id}',
+            grouping_function=lambda base_line: {'product_id': discount_product},
+        )
+        order.order_line = [
+            Command.create(values)
+            for values in self._prepare_global_discount_so_lines(global_discount_base_lines)
+        ]

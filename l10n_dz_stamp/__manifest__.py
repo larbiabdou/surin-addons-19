@@ -1,6 +1,7 @@
 {
     'name': 'l10n dz stamp',
-    'version': '17.0',
+    'version': '19.0.1.0.0',
+    'license': 'LGPL-3',
     'summary': 'l10n dz stamp',
     'description': 'Surin l10n dz',
     'category': 'account',

@@ -4,13 +4,13 @@
         <field name="name">import.folder.tree</field>
         <field name="model">import.folder</field>
         <field name="arch" type="xml">
-            <tree string="_tree">
+            <list string="_tree">
                 <field name="name" placeholder="Enter Folder Name" required="1"/>
                 <field name="reference" placeholder="Enter Reference"/>
                 <field name="port_of_embarkation"/>
                 <field name="shipping_company"/>
                 <field name="opening_date"/>
-            </tree>
+            </list>
         </field>
     </record>
     <record id="view_import_folder_form" model="ir.ui.view">
@@ -105,7 +105,7 @@
                         </page>
                         <page name="invoices" string="Invoices">
                             <field name="invoice_ids" readonly="1">
-                                <tree>
+                                <list>
                                     <field name="import_type"/>
                                     <field name="name"/>
                                     <field name="partner_id"/>
@@ -114,16 +114,16 @@
                                     <field name="amount_untaxed_signed"/>
                                     <field name="amount_total_signed"/>
                                     <field name="state"/>
-                                </tree>
+                                </list>
                             </field>
                         </page>
                         <page string="Matrix">
                             <field name="matrix_ids" widget="x2many_2d_matrix" field_x_axis="title" field_y_axis="product_name" field_value="value">
-                                <tree>
+                                <list>
                                     <field name="product_name"/>
                                     <field name="title"/>
                                     <field name="value"/>
-                                </tree>
+                                </list>
                             </field>
 
                         </page>
@@ -135,7 +135,7 @@
     <record id="action_import_folder" model="ir.actions.act_window">
         <field name="name">Import Folders</field>
         <field name="res_model">import.folder</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
     </record>
 
 

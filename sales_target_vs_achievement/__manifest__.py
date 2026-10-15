@@ -21,7 +21,7 @@
 #############################################################################
 {
     "name": "Sales Target VS Achievement",
-    "version": "17.0.1.0.0",
+    "version": "19.0.1.0.0",
     'category': 'Sales, CRM',
     "summary": "Sales Target and Achievements based on Salesperson's "
                "individual target",

@@ -1,4 +1,5 @@
 from odoo import fields, models
+from odoo.tools import SQL
 
 
 class AccountInvoiceReport(models.Model):
@@ -13,4 +14,4 @@ class AccountInvoiceReport(models.Model):
         required=False)
 
     def _select(self):
-        return super()._select() + ", move.is_real as is_real, move.is_fictitious as is_fictitious"
+        return SQL("%s, move.is_real AS is_real, move.is_fictitious AS is_fictitious", super()._select())
