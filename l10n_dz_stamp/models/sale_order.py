@@ -1,5 +1,7 @@
 from odoo import api, fields, models, Command
 
+from .stamp import dz_stamp_amount, stamp_product
+
 
 class SaleOrder(models.Model):
     _inherit = 'sale.order'
@@ -53,61 +55,60 @@ class SaleOrder(models.Model):
         invoice_vals['is_stamp_tax'] = self.is_stamp_tax
         return invoice_vals
 
-    @api.depends('order_line.price_subtotal', 'order_line.price_tax', 'order_line.price_total', 'is_stamp_tax')
+    @api.depends('is_stamp_tax', 'order_line.price_total', 'order_line.product_id')
     def compute_tax_stamp(self):
-        product_stamp = self.env.ref('surin_l10n_dz.product_product_service_stamp', raise_if_not_found=False)
+        product_stamp = stamp_product(self.env)
         for order in self:
-            if order.is_stamp_tax and order.amount_total > 0:
-                amount_subtotal = 0
-                for line in order.order_line.filtered(lambda l: l.product_id.id != product_stamp.id):
-                    if not line.product_uom_qty or not line.price_unit:
-                        continue
+            lines = order.order_line.filtered(
+                lambda l: l.product_id != product_stamp and l.product_uom_qty and l.price_unit)
+            base = sum(lines.mapped('price_total'))
+            order.total_ttc_without_stamp = base
+            order.tax_stamp_amount = dz_stamp_amount(base) if order.is_stamp_tax and base > 0 else 0.0
 
-                    amount_subtotal += line.price_total if line.product_id != product_stamp else 0
-                amount = amount_subtotal
-                if amount <= 300:
-                    tax_stamp_amount = 0
-                elif amount <= 30000:
-                    tax_stamp_amount = amount * 0.01  # 1%
-                elif amount <= 100000:
-                    tax_stamp_amount = amount * 0.015  # 1.5%
-                else:
-                    tax_stamp_amount = amount * 0.02
-                order.tax_stamp_amount = tax_stamp_amount
-                order.total_ttc_without_stamp = order.amount_total - order.tax_stamp_amount
-                if not any(line.product_id.id == product_stamp.id for line in order.order_line):
-                    vals = {
-                        'order_id': order._origin.id,
-                        'product_id': product_stamp.id,
-                        'sequence': 999,
-                        'tax_ids': False,
-                        'price_unit': tax_stamp_amount
-                    }
-                    self.env['sale.order.line'].create(vals)
-                else:
-                    lines = order.order_line.filtered(lambda l: l.product_id.id == product_stamp.id)
-                    lines.update({
-                        'price_unit': tax_stamp_amount
-                    })
+    def _stamp_lines(self):
+        product_stamp = stamp_product(self.env)
+        return self.order_line.filtered(lambda l: l.product_id == product_stamp)
 
-            elif not order.is_stamp_tax:
-                order.tax_stamp_amount = 0
-                order.total_ttc_without_stamp = order.amount_total
-                if any(line.product_id.id == product_stamp.id for line in order.order_line):
-                    lines = order.order_line.filtered(lambda l: l.product_id.id == product_stamp.id)
-                    order.order_line = [(3, line.id) for line in lines]
-            else:  # stamp enabled on an empty order
-                order.tax_stamp_amount = 0
-                order.total_ttc_without_stamp = order.amount_total
+    def _sync_stamp_line(self):
+        """Keep one untaxed "Stamp Tax" line equal to tax_stamp_amount on quotations."""
+        product_stamp = stamp_product(self.env)
+        for order in self.filtered(lambda o: o.state in ('draft', 'sent')):
+            lines = order._stamp_lines()
+            amount = order.currency_id.round(order.tax_stamp_amount)
+            commands = []
+            if amount:
+                if not lines:
+                    commands.append(Command.create({
+                        'product_id': product_stamp.id, 'sequence': 999, 'product_uom_qty': 1,
+                        'price_unit': amount, 'tax_ids': [Command.clear()],
+                    }))
+                elif order.currency_id.compare_amounts(lines[0].price_unit, amount):
+                    commands.append(Command.update(lines[0].id, {'price_unit': amount}))
+                commands += [Command.delete(line.id) for line in lines[1:]]
+            else:
+                commands += [Command.delete(line.id) for line in lines]
+            if commands:
+                order.with_context(dz_stamp_sync=True).write({'order_line': commands})
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        orders = super().create(vals_list)
+        if not self.env.context.get('dz_stamp_sync'):
+            orders._sync_stamp_line()
+        return orders
+
+    def write(self, vals):
+        res = super().write(vals)
+        if not self.env.context.get('dz_stamp_sync') and {'is_stamp_tax', 'order_line'} & set(vals):
+            self._sync_stamp_line()
+        return res
 
     @api.depends('order_line.price_subtotal', 'currency_id', 'company_id', 'payment_term_id', 'is_stamp_tax')
     def _compute_amounts(self):
         super()._compute_amounts()
         for order in self:
-            if order.is_stamp_tax and order.amount_total > 0:
-                order.amount_untaxed -= order.tax_stamp_amount
-            else:
-                order.tax_stamp_amount = 0
+            # the stamp line is not part of the untaxed amount
+            order.amount_untaxed -= sum(order._stamp_lines().mapped('price_subtotal'))
 
     @api.depends_context('lang')
     @api.depends('order_line.price_subtotal', 'currency_id', 'company_id', 'payment_term_id', 'is_stamp_tax', 'tax_stamp_amount')
@@ -115,12 +116,13 @@ class SaleOrder(models.Model):
         super()._compute_tax_totals()
         for order in self:
             totals = order.tax_totals
-            if not totals or not order.is_stamp_tax or not order.tax_stamp_amount:
+            stamp = sum(order._stamp_lines().mapped('price_subtotal'))
+            if not totals or not stamp:
                 continue
-            totals['stamp_amount_currency'] = order.tax_stamp_amount
-            totals['base_amount_currency'] -= order.tax_stamp_amount
+            totals['stamp_amount_currency'] = stamp
+            totals['base_amount_currency'] -= stamp
             if totals.get('subtotals'):
-                totals['subtotals'][0]['base_amount_currency'] -= order.tax_stamp_amount
+                totals['subtotals'][0]['base_amount_currency'] -= stamp
             order.tax_totals = totals
 
 
@@ -139,7 +141,7 @@ class SaleOrderDiscount(models.TransientModel):
                 {'discount': self.discount_percentage * 100})
         else:
             self._create_discount_lines()
-        self.sale_order_id.compute_tax_stamp()
+        self.sale_order_id._sync_stamp_line()
 
     def _create_discount_lines(self):
         """Same as sale.order.discount in 19.0, without the stamp line in the discount base."""

@@ -12,6 +12,12 @@
                 </div>
             </div>
         </xpath>
+        <!-- wkhtmltopdf échoue (about:blank / ProtocolUnknownError) quand la police d'icônes n'est demandée
+             qu'à partir du 2e document d'une impression groupée (ex. : seul le 2e client a un téléphone).
+             Une icône invisible dans chaque document la charge dès le premier. -->
+        <xpath expr="//div[starts-with(@t-attf-class, 'article')]" position="inside">
+            <i class="fa fa-phone" aria-hidden="true" style="position: absolute; opacity: 0; width: 0; height: 0; overflow: hidden;"/>
+        </xpath>
         <!-- Pied de page : coordonnées de la société + numéro de page -->
         <xpath expr="//div[hasclass('o_footer_content')]" position="replace">
             <div class="o_footer_content border-top pt-2">

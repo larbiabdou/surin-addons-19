@@ -262,7 +262,7 @@
                 <span t-field="o.invoice_date">2023-09-12</span>
             </div>
         </xpath>
-        <xpath expr="//div[@id='payment_term']" position="replace">
+        <xpath expr="//div[@id='payment_term']" position="before">
             <br/><br/>
                 <div style="font-family: Pt sans; font-size:12pt; font-weight:800">
                     <p class="lh-sm" t-if="o.company_id.display_invoice_amount_total_words">
@@ -270,6 +270,11 @@
                         <small><span t-field="o.amount_total_words">Thirty one dollar and Five cents</span></small>
                     </p>
                 </div>
+        </xpath>
+        <!-- 19.0 : bloc masqué plutôt que supprimé, l'aperçu de mise en page (account.report_invoice_document_preview)
+             cible encore son contenu (qrcode, payment_communication) -->
+        <xpath expr="//div[@id='payment_term']" position="attributes">
+            <attribute name="t-if">False</attribute>
         </xpath>
         <xpath expr="//div[@id='right-elements']/div[1]" position="attributes">
             <attribute name="style">font-family: Pt sans;</attribute>

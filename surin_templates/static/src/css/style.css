@@ -1,6 +1,9 @@
+/* Police installée sur le serveur (paquet fonts-paratype sous Linux) : pas de chargement HTTP.
+   L'ancien chemin /usr/share/fonts/... était demandé au serveur web (404) et, en 19.0, faisait
+   échouer l'impression de plusieurs documents à la fois. */
 @font-face {
     font-family: 'Pt sans';
-    src: url('/usr/share/fonts/truetype/pt_sans/PTSans-Regular.ttf') format('truetype');
+    src: local('PT Sans'), local('PTSans-Regular');
 }
 .invoice-table{
     width:100% !important;

@@ -1,5 +1,7 @@
 from odoo import api, fields, models, Command
 
+from .stamp import dz_stamp_amount, stamp_product
+
 
 class AccountMove(models.Model):
     _inherit = 'account.move'
@@ -41,59 +43,56 @@ class AccountMove(models.Model):
                 if record.is_stamp_tax:
                     record.total_without_discount -= record.tax_stamp_amount
 
-    @api.depends('is_stamp_tax', 'invoice_line_ids')
+    @api.depends('is_stamp_tax', 'invoice_line_ids.price_total', 'invoice_line_ids.product_id')
     def compute_tax_stamp(self):
-        product_stamp = self.env.ref('surin_l10n_dz.product_product_service_stamp', raise_if_not_found=False)
+        product_stamp = stamp_product(self.env)
         for move in self:
-            if move.is_stamp_tax and move.amount_total > 0:
-                amount_subtotal = 0
-                for line in move.invoice_line_ids.filtered(lambda l: l.product_id.id != product_stamp.id):
-                    if not line.quantity or not line.price_unit:
-                        continue
+            lines = move.invoice_line_ids.filtered(
+                lambda l: l.product_id != product_stamp and l.quantity and l.price_unit)
+            base = sum(lines.mapped('price_total'))
+            move.total_ttc_without_stamp = base
+            move.tax_stamp_amount = dz_stamp_amount(base) if move.is_stamp_tax and base > 0 else 0.0
 
-                    amount_subtotal += line.price_total if line.product_id != product_stamp else 0
-                amount = amount_subtotal
-                if amount <= 300:
-                    tax_stamp_amount = 0
-                elif amount <= 30000:
-                    tax_stamp_amount = amount * 0.01  # 1%
-                elif amount <= 100000:
-                    tax_stamp_amount = amount * 0.015  # 1.5%
-                else:
-                    tax_stamp_amount = amount * 0.02
-                move.tax_stamp_amount = tax_stamp_amount
-                move.total_ttc_without_stamp = move.amount_total - move.tax_stamp_amount
-                if not any(line.product_id.id == product_stamp.id for line in move.invoice_line_ids):
-                    vals = {
-                        'move_id': move._origin.id,
-                        'product_id': product_stamp.id,
-                        'sequence': 999,
-                        'tax_ids': False,
-                        'price_unit': tax_stamp_amount,
-                    }
-                    self.env['account.move.line'].create(vals)
-                else:
-                    lines = move.invoice_line_ids.filtered(lambda l: l.product_id.id == product_stamp.id)
-                    lines.update({
-                        'price_unit': tax_stamp_amount,
-                    })
+    def _stamp_lines(self):
+        product_stamp = stamp_product(self.env)
+        return self.invoice_line_ids.filtered(lambda l: l.product_id == product_stamp)
+
+    def _sync_stamp_line(self):
+        """Keep one untaxed "Stamp Tax" line equal to tax_stamp_amount on draft invoices.
+
+        In 19.0 invoice lines must go through the move's write (dynamic lines sync)
+        to get their accounting amounts: they can no longer be created from a compute.
+        """
+        product_stamp = stamp_product(self.env)
+        for move in self.filtered(lambda m: m.state == 'draft' and m.is_invoice(include_receipts=True)):
+            lines = move._stamp_lines()
+            amount = move.currency_id.round(move.tax_stamp_amount)
+            commands = []
+            if amount:
+                if not lines:
+                    commands.append(Command.create({
+                        'product_id': product_stamp.id, 'sequence': 999, 'quantity': 1,
+                        'price_unit': amount, 'tax_ids': [Command.clear()],
+                    }))
+                elif move.currency_id.compare_amounts(lines[0].price_unit, amount) or lines[0].quantity != 1:
+                    commands.append(Command.update(lines[0].id, {'price_unit': amount, 'quantity': 1}))
+                commands += [Command.delete(line.id) for line in lines[1:]]
             else:
-                move.tax_stamp_amount = 0
-                move.total_ttc_without_stamp = move.amount_total
+                commands += [Command.delete(line.id) for line in lines]
+            if commands:
+                move.with_context(dz_stamp_sync=True).write({'invoice_line_ids': commands})
 
-    def delete_stamp(self):
-        for move in self:
-            product_stamp = self.env.ref('surin_l10n_dz.product_product_service_stamp', raise_if_not_found=False)
-            move.tax_stamp_amount = 0
-            if any(line.product_id.id == product_stamp.id for line in move.invoice_line_ids):
-                lines = move.invoice_line_ids.filtered(lambda l: l.product_id.id == product_stamp.id)
-                move._origin.write({'invoice_line_ids': [Command.delete(line._origin.id) for line in lines]})
+    @api.model_create_multi
+    def create(self, vals_list):
+        moves = super().create(vals_list)
+        if not self.env.context.get('dz_stamp_sync'):
+            moves._sync_stamp_line()
+        return moves
 
-    def write(self, values):
-        # Add code here
-        res = super(AccountMove, self).write(values)
-        if 'is_stamp_tax' in values and values['is_stamp_tax'] == False:
-            self.delete_stamp()
+    def write(self, vals):
+        res = super().write(vals)
+        if not self.env.context.get('dz_stamp_sync') and {'is_stamp_tax', 'invoice_line_ids', 'line_ids'} & set(vals):
+            self._sync_stamp_line()
         return res
 
     @api.depends_context('lang')
@@ -111,13 +110,14 @@ class AccountMove(models.Model):
         super()._compute_tax_totals()
         for move in self:
             totals = move.tax_totals
-            if not totals or not move.is_stamp_tax or not move.tax_stamp_amount:
+            stamp = sum(move._stamp_lines().mapped('price_subtotal'))
+            if not totals or not stamp:
                 continue
             # the stamp is an untaxed invoice line: show it on its own row, not in the untaxed amount
-            totals['stamp_amount_currency'] = move.tax_stamp_amount
-            totals['base_amount_currency'] -= move.tax_stamp_amount
+            totals['stamp_amount_currency'] = stamp
+            totals['base_amount_currency'] -= stamp
             if totals.get('subtotals'):
-                totals['subtotals'][0]['base_amount_currency'] -= move.tax_stamp_amount
+                totals['subtotals'][0]['base_amount_currency'] -= stamp
             move.tax_totals = totals
 
     # @api.depends(

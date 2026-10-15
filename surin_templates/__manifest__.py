@@ -17,6 +17,10 @@
     'assets': {
         'web.report_assets_common': [
                 'surin_templates/static/src/css/style.css',
+                # 19.0 : description.css (pages de présentation des modules) référence des images
+                # absentes de la distribution ; wkhtmltopdf sort alors en erreur et Odoo refuse
+                # d'imprimer plusieurs documents à la fois. Inutile dans un document imprimé.
+                ('remove', 'base/static/src/css/description.css'),
             ]
     },
     'installable': True,

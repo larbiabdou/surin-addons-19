@@ -260,18 +260,20 @@ class AccountMove(models.Model):
                     })
 
     def action_post(self):
-        super(AccountMove, self).action_post()
-        if self.move_type == 'out_invoice':
-            if self.is_fictitious:
-                delivery = self.env['stock.picking.fictitious'].search([('invoice_id', '=', self.id)])
+        res = super(AccountMove, self).action_post()
+        # several moves can be posted at once (list view, payments...)
+        for move in self.filtered(lambda m: m.move_type == 'out_invoice'):
+            if move.is_fictitious:
+                delivery = self.env['stock.picking.fictitious'].search([('invoice_id', '=', move.id)])
                 if not delivery:
                     # the real invoice / delivery may be hidden to a "declared only" user
-                    self.sudo().create_fictitious_delivery()
-            if self.is_real and self.delivery_id and not self.is_fictitious:
-                list = self.delivery_id.name.rsplit('/')
+                    move.sudo().create_fictitious_delivery()
+            if move.is_real and move.delivery_id and not move.is_fictitious:
+                list = move.delivery_id.name.rsplit('/')
                 sequence = self.env['ir.sequence'].search([('code', '=', 'real.invoice')], limit=1)
                 prefix = sequence[0]._get_prefix_suffix()[0]
-                self.name = prefix + list[len(list)-1]
+                move.name = prefix + list[len(list)-1]
+        return res
 
     def create_fictitious_delivery(self):
         delivery_id = False
