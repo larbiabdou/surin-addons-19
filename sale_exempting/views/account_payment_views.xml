@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="action_account_declared_payments" model="ir.actions.act_window">
+            <field name="name">Declared Payments</field>
+            <field name="res_model">account.payment</field>
+            <field name="view_mode">tree,kanban,form,graph,activity</field>
+            <field name="context">{
+                'default_payment_type': 'inbound',
+                'default_partner_type': 'customer',
+                'search_default_inbound_filter': 1,
+                'default_move_journal_types': ('bank', 'cash'),
+                'display_account_trust': True,
+                'default_is_fictitious': True,
+                'default_is_real': False,
+            }</field>
+            <field name="domain">[('is_fictitious', '=', True)]</field>
+            <field name="view_id" ref="account.view_account_payment_tree"/>
+            <field name="help" type="html">
+                <p class="o_view_nocontent_smiling_face">
+                  Register a payment
+                </p><p>
+                  Payments are used to register liquidity movements. You can process those payments by your own means or by using installed facilities.
+                </p>
+            </field>
+        </record>
+    <record id="account.action_account_payments" model="ir.actions.act_window">
+            <field name="context">{
+                'default_payment_type': 'inbound',
+                'default_partner_type': 'customer',
+                'search_default_inbound_filter': 1,
+                'default_move_journal_types': ('bank', 'cash'),
+                'display_account_trust': True,
+                'default_is_real': True,
+            }</field>
+            <field name="domain">[('is_real', '=', True)]</field>
+        </record>
+        <menuitem id="menu_declared_payment" parent="account.menu_finance_receivables" sequence="200"
+          action="action_account_declared_payments" groups="sale_exempting.can_view_fictitious_invoices"/>
+    <!-- Inherit Form View to Modify it -->
+
+    <record id="view_account_payment_form" model="ir.ui.view">
+        <field name="name">view_account_payment_form</field>
+        <field name="model">account.payment</field>
+        <field name="inherit_id" ref="account.view_account_payment_form"/>
+        <field name="arch" type="xml">
+
+            <xpath expr="//field[@name='partner_id']" position="after">
+                <field name="has_group" invisible="1"/>
+                <field name="is_invisible" invisible="1"/>
+                <field name="is_real" readonly="state in ('cancel', 'posted')" invisible="is_invisible or not has_group or partner_type != 'customer'"/>
+                <field name="is_fictitious" readonly="state in ('cancel', 'posted')" invisible="is_invisible or not has_group or partner_type != 'customer'"/>
+            </xpath>
+            <xpath expr="//field[@name='journal_id']" position="after">
+                <field name="check_number"/>
+            </xpath>
+
+        </field>
+    </record>
+    <!-- Inherit Form View to Modify it -->
+    <record id="view_account_payment_register_form" model="ir.ui.view">
+        <field name="name">view_account_payment_register_form</field>
+        <field name="model">account.payment.register</field>
+        <field name="inherit_id" ref="account.view_account_payment_register_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='partner_bank_id']" position="after">
+                <field name="is_real" invisible="1"/>
+                <field name="is_fictitious" invisible="1"/>
+                <field name="check_number"/>
+            </xpath>
+        </field>
+    </record>
+    <record id="account.menu_action_account_payments_receivable" model="ir.ui.menu">
+        <field name="groups_id" eval="[(4, ref('sale_exempting.can_view_real_invoices'))]"/>
+    </record>
+</odoo>

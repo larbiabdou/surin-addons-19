@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="external_layout_standard" inherit_id="web.external_layout_standard">
+        <xpath expr="//div" position="replace">
+            <div t-attf-class="header o_company_#{company.id}_layout" t-att-style="report_header_style">
+                <div class="row">
+                    <div class="col-3 text-end"></div>
+                    <div class="col-9 mb4 text-end">
+                        <img t-if="company.logo" t-att-src="image_data_uri(company.logo)" style="max-height: 70px;" alt="Logo"/>
+                    </div>
+                </div>
+            </div>
+        </xpath>
+        <xpath expr="//div[3]/div/div" position="replace">
+            <div t-if="report_type == 'pdf'" class="text-muted" style="margin-top: -15px">
+                    Page: <span class="page"/> / <span class="topage"/>
+                </div>
+        </xpath>
+        <xpath expr="//div[3]/div/ul" position="replace">
+            <div class="row" style="font-size:9pt">
+                <div class="col-3" style="text-align: left !important;font-size: 14px">
+                    <t t-if="company.phone">
+                        <i class="fa fa-phone"></i> <span t-field="company.phone"/>
+                    </t>
+                </div>
+                <div class="col-3" style="text-align: left !important;font-size: 14px">
+                    <t t-if="company.fax">
+                        <i class="fa fa-fax"></i> <span t-field="company.fax"/>
+                    </t>
+                </div>
+                <div class="col-3" style="text-align: left !important;font-size: 14px">
+                    <t t-if="company.email">
+                        <i class="fa fa-envelope"></i> <span t-field="company.email"/>
+                    </t>
+                </div>
+                <div class="col-3" style="text-align: left !important;font-size: 14px">
+                    <t t-if="company.website">
+                        <i class="fa fa-globe"></i>  <span t-field="company.website"/>
+                    </t>
+                </div>
+            </div>
+            <!--<div class="row text-center" style="text-align: left !important;font-size: 14px; font-family: Pt sans;">
+                <span t-field="company.partner_id.legal_status"/> au capital social de 35 000 000 DA
+            </div>-->
+            <br/>
+        </xpath>
+    </template>
+</odoo>

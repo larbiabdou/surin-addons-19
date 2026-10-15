@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!--
+        Séparation réel / déclaré au niveau des enregistrements :
+          * neutre  : achats, OD, paiements fournisseurs (hors journaux réels)  -> tout utilisateur comptable
+          * déclaré : factures contrepartie / ventes déclarées et leurs paiements -> can_view_fictitious_invoices
+          * réel    : écritures is_real (ventes sur BL et leurs encaissements)    -> can_view_real_invoices
+        Un comptable « déclaré seulement » (sans can_view_real_invoices) ne voit donc jamais les ventes sur BL.
+        Les règles standard d'account sont en noupdate : on lève le drapeau le temps de les réécrire.
+    -->
+    <data noupdate="0">
+        <function name="write" model="ir.model.data">
+            <function name="search" model="ir.model.data">
+                <value eval="[('module', 'in', ('account', 'sale_exempting')), ('model', '=', 'ir.rule'), ('name', 'in', (
+                    'account_move_see_all', 'account_move_rule_group_readonly', 'account_move_rule_group_invoice',
+                    'account_move_line_see_all', 'account_move_line_rule_group_readonly', 'account_move_line_rule_group_invoice',
+                    'account_rule_can_view_fictitious_invoices', 'account_rule_can_view_fictitious_journal_item'))]"/>
+            </function>
+            <value eval="{'noupdate': False}"/>
+        </function>
+
+        <!-- Neutre : ni vente client, ni journal réel, ni encaissement client -->
+        <record id="account.account_move_see_all" model="ir.rule">
+            <field name="domain_force">[('is_fictitious', '=', False), ('journal_id.is_real', '=', False), ('move_type', 'not in', ('out_invoice', 'out_refund', 'out_receipt')), '|', ('payment_id', '=', False), ('payment_id.partner_type', '=', 'supplier')]</field>
+        </record>
+        <record id="account.account_move_rule_group_readonly" model="ir.rule">
+            <field name="domain_force">[('is_fictitious', '=', False), ('journal_id.is_real', '=', False), ('move_type', 'not in', ('out_invoice', 'out_refund', 'out_receipt')), '|', ('payment_id', '=', False), ('payment_id.partner_type', '=', 'supplier')]</field>
+        </record>
+        <record id="account.account_move_rule_group_invoice" model="ir.rule">
+            <field name="domain_force">[('is_fictitious', '=', False), ('journal_id.is_real', '=', False), ('move_type', 'not in', ('out_invoice', 'out_refund', 'out_receipt')), '|', ('payment_id', '=', False), ('payment_id.partner_type', '=', 'supplier')]</field>
+        </record>
+        <record id="account.account_move_line_see_all" model="ir.rule">
+            <field name="domain_force">[('move_id.is_fictitious', '=', False), ('move_id.journal_id.is_real', '=', False), ('move_id.move_type', 'not in', ('out_invoice', 'out_refund', 'out_receipt')), '|', ('move_id.payment_id', '=', False), ('move_id.payment_id.partner_type', '=', 'supplier')]</field>
+        </record>
+        <record id="account.account_move_line_rule_group_readonly" model="ir.rule">
+            <field name="domain_force">[('move_id.is_fictitious', '=', False), ('move_id.journal_id.is_real', '=', False), ('move_id.move_type', 'not in', ('out_invoice', 'out_refund', 'out_receipt')), '|', ('move_id.payment_id', '=', False), ('move_id.payment_id.partner_type', '=', 'supplier')]</field>
+        </record>
+        <record id="account.account_move_line_rule_group_invoice" model="ir.rule">
+            <field name="domain_force">[('move_id.is_fictitious', '=', False), ('move_id.journal_id.is_real', '=', False), ('move_id.move_type', 'not in', ('out_invoice', 'out_refund', 'out_receipt')), '|', ('move_id.payment_id', '=', False), ('move_id.payment_id.partner_type', '=', 'supplier')]</field>
+        </record>
+
+        <!-- Déclaré : factures déclarées et leurs paiements -->
+        <record id="sale_exempting.account_rule_can_view_fictitious_invoices" model="ir.rule">
+            <field name="domain_force">['|', ('is_fictitious', '=', True), ('payment_id.is_fictitious', '=', True)]</field>
+        </record>
+        <record id="sale_exempting.account_rule_can_view_fictitious_journal_item" model="ir.rule">
+            <field name="domain_force">['|', ('move_id.is_fictitious', '=', True), ('move_id.payment_id.is_fictitious', '=', True)]</field>
+        </record>
+
+        <function name="write" model="ir.model.data">
+            <function name="search" model="ir.model.data">
+                <value eval="[('module', 'in', ('account', 'sale_exempting')), ('model', '=', 'ir.rule'), ('name', 'in', (
+                    'account_move_see_all', 'account_move_rule_group_readonly', 'account_move_rule_group_invoice',
+                    'account_move_line_see_all', 'account_move_line_rule_group_readonly', 'account_move_line_rule_group_invoice',
+                    'account_rule_can_view_fictitious_invoices', 'account_rule_can_view_fictitious_journal_item'))]"/>
+            </function>
+            <value eval="{'noupdate': True}"/>
+        </function>
+
+        <!-- Réel : tout ce qui est is_real (comportement d'origine pour les utilisateurs « réel ») -->
+        <record id="account_rule_can_view_real_moves" model="ir.rule">
+            <field name="name">Pièces réelles</field>
+            <field name="model_id" ref="account.model_account_move"/>
+            <field name="domain_force">[('is_real', '=', True)]</field>
+            <field name="groups" eval="[(4, ref('sale_exempting.can_view_real_invoices'))]"/>
+        </record>
+        <record id="account_rule_can_view_real_move_lines" model="ir.rule">
+            <field name="name">Écritures réelles</field>
+            <field name="model_id" ref="account.model_account_move_line"/>
+            <field name="domain_force">[('is_real', '=', True)]</field>
+            <field name="groups" eval="[(4, ref('sale_exempting.can_view_real_invoices'))]"/>
+        </record>
+
+        <!-- Paiements -->
+        <record id="account_payment_rule_neutral" model="ir.rule">
+            <field name="name">Paiements fournisseurs</field>
+            <field name="model_id" ref="account.model_account_payment"/>
+            <field name="domain_force">[('partner_type', '=', 'supplier'), ('is_fictitious', '=', False)]</field>
+            <field name="groups" eval="[(4, ref('account.group_account_invoice')), (4, ref('account.group_account_readonly'))]"/>
+        </record>
+        <record id="account_payment_rule_declared" model="ir.rule">
+            <field name="name">Paiements déclarés</field>
+            <field name="model_id" ref="account.model_account_payment"/>
+            <field name="domain_force">[('is_fictitious', '=', True)]</field>
+            <field name="groups" eval="[(4, ref('sale_exempting.can_view_fictitious_invoices'))]"/>
+        </record>
+        <record id="account_payment_rule_real" model="ir.rule">
+            <field name="name">Paiements réels</field>
+            <field name="model_id" ref="account.model_account_payment"/>
+            <field name="domain_force">[('is_real', '=', True)]</field>
+            <field name="groups" eval="[(4, ref('sale_exempting.can_view_real_invoices'))]"/>
+        </record>
+    </data>
+</odoo>
