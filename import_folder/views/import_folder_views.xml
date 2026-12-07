@@ -1,145 +1,288 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <record id="view_import_folder_tree" model="ir.ui.view">
-        <field name="name">import.folder.tree</field>
+        <field name="name">import.folder.list</field>
         <field name="model">import.folder</field>
         <field name="arch" type="xml">
-            <list string="_tree">
-                <field name="name" placeholder="Enter Folder Name" required="1"/>
-                <field name="reference" placeholder="Enter Reference"/>
-                <field name="port_of_embarkation"/>
-                <field name="shipping_company"/>
-                <field name="opening_date"/>
+            <list string="Dossiers d'importation" decoration-muted="state == 'closed'" decoration-danger="is_late">
+                <field name="is_late" column_invisible="True"/>
+                <field name="name" decoration-bf="1"/>
+                <field name="reference" optional="show"/>
+                <field name="partner_id" optional="show"/>
+                <field name="opening_date" optional="show"/>
+                <field name="shipping_mode" optional="hide"/>
+                <field name="port_of_embarkation_id" optional="hide"/>
+                <field name="bill_of_lading" optional="show"/>
+                <field name="domiciliation_number" optional="hide"/>
+                <field name="forwarder_id" optional="hide"/>
+                <field name="etd" optional="hide"/>
+                <field name="eta" optional="show" widget="remaining_days" invisible="state not in ('domiciliation', 'in_transit')"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+                <field name="state" widget="badge"
+                       decoration-info="state in ('domiciliation', 'in_transit')"
+                       decoration-warning="state == 'customs'"
+                       decoration-success="state in ('received', 'closed')"/>
             </list>
         </field>
     </record>
+
+    <record id="view_import_folder_kanban" model="ir.ui.view">
+        <field name="name">import.folder.kanban</field>
+        <field name="model">import.folder</field>
+        <field name="arch" type="xml">
+            <kanban default_group_by="state" class="o_kanban_small_column" records_draggable="0" quick_create="false" group_create="false" group_delete="false" group_edit="false">
+                <field name="is_late"/>
+                <templates>
+                    <t t-name="card">
+                        <div class="d-flex justify-content-between">
+                            <field name="name" class="fw-bold"/>
+                            <field name="shipping_mode" class="text-muted"/>
+                        </div>
+                        <field name="reference" class="text-muted"/>
+                        <field name="partner_id"/>
+                        <div t-if="record.bill_of_lading.raw_value" class="small">
+                            <i class="fa fa-ship me-1" title="Connaissement"/><field name="bill_of_lading"/>
+                        </div>
+                        <footer>
+                            <div class="small" t-att-class="record.is_late.raw_value ? 'text-danger fw-bold' : 'text-muted'">
+                                <t t-if="record.eta.raw_value">ETA <field name="eta"/></t>
+                            </div>
+                            <div class="ms-auto">
+                                <field name="activity_ids" widget="kanban_activity"/>
+                            </div>
+                        </footer>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <record id="view_import_folder_search" model="ir.ui.view">
+        <field name="name">import.folder.search</field>
+        <field name="model">import.folder</field>
+        <field name="arch" type="xml">
+            <search string="Dossiers d'importation">
+                <field name="name" filter_domain="['|', '|', ('name', 'ilike', self), ('reference', 'ilike', self), ('bill_of_lading', 'ilike', self)]"/>
+                <field name="purchase_order_ids" string="Commande d'achat"/>
+                <field name="partner_id" operator="child_of"/>
+                <field name="forwarder_id"/>
+                <field name="domiciliation_number"/>
+                <field name="customs_declaration"/>
+                <filter name="open" string="En cours" domain="[('state', 'not in', ('draft', 'closed'))]"/>
+                <filter name="late" string="ETA dépassée"
+                        domain="[('eta', '&lt;', context_today().strftime('%Y-%m-%d')), ('state', 'in', ('domiciliation', 'in_transit'))]"/>
+                <separator/>
+                <filter name="draft" string="Brouillon" domain="[('state', '=', 'draft')]"/>
+                <filter name="domiciliation" string="Domiciliation" domain="[('state', '=', 'domiciliation')]"/>
+                <filter name="in_transit" string="En transit" domain="[('state', '=', 'in_transit')]"/>
+                <filter name="customs" string="En dédouanement" domain="[('state', '=', 'customs')]"/>
+                <filter name="received" string="Réceptionné" domain="[('state', '=', 'received')]"/>
+                <filter name="closed" string="Clôturé" domain="[('state', '=', 'closed')]"/>
+                <separator/>
+                <filter name="opening_date" string="Date d'ouverture" date="opening_date"/>
+                <separator/>
+                <filter name="my_activities" string="Mes activités" domain="[('activity_user_id', '=', uid)]"/>
+                <group>
+                    <filter name="group_state" string="État" context="{'group_by': 'state'}"/>
+                    <filter name="group_shipping_mode" string="Mode d'expédition" context="{'group_by': 'shipping_mode'}"/>
+                    <filter name="group_partner" string="Fournisseur" context="{'group_by': 'partner_id'}"/>
+                    <filter name="group_port" string="Port d'embarquement" context="{'group_by': 'port_of_embarkation_id'}"/>
+                    <filter name="group_forwarder" string="Transitaire" context="{'group_by': 'forwarder_id'}"/>
+                    <filter name="group_opening_date" string="Date d'ouverture" context="{'group_by': 'opening_date'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
     <record id="view_import_folder_form" model="ir.ui.view">
         <field name="name">import.folder.form</field>
         <field name="model">import.folder</field>
         <field name="arch" type="xml">
-            <form string="Import Folder">
+            <form string="Dossier d'importation">
                 <header>
-                    <button name="button_create_landed_costs" class="oe_highlight" type="object" string="Create Landed Costs" invisible="not landed_costs_visible or state != 'in_progress'"/>
-                        <button name="button_confirm" class="oe_highlight" type="object" string="Confirm" invisible="state != 'draft'"/>
-                    <button name="action_close" class="oe_highlight" type="object" string="Close" invisible="state != 'in_progress'"/>
-                    <button name="action_reopen" class="oe_highlight" type="object" string="Reopen" invisible="state != 'closed'"/>
-
-                    <field name="landed_costs_visible" invisible="1"/>
-
+                    <button name="action_domiciliation" type="object" string="Domicilier" class="oe_highlight" invisible="state != 'draft'"/>
+                    <button name="action_in_transit" type="object" string="Marchandise expédiée" class="oe_highlight" invisible="state != 'domiciliation'"/>
+                    <button name="action_customs" type="object" string="Arrivée / Dédouanement" class="oe_highlight" invisible="state != 'in_transit'"/>
+                    <button name="action_received" type="object" string="Marchandise réceptionnée" class="oe_highlight" invisible="state != 'customs'"/>
+                    <button name="button_create_landed_costs" type="object" string="Créer les frais d'approche"
+                            class="oe_highlight" invisible="not landed_cost_visible or state not in ('customs', 'received')"/>
+                    <button name="action_close" type="object" string="Clôturer" class="oe_highlight" invisible="state != 'received'"/>
+                    <button name="action_previous_step" type="object" string="Étape précédente"
+                            invisible="state in ('draft', 'closed')"/>
+                    <button name="action_reopen" type="object" string="Réouvrir" invisible="state != 'closed'"
+                            confirm="Réouvrir ce dossier clôturé ?"/>
                     <field name="state" widget="statusbar"/>
                 </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
-                        <field name="landed_costs_ids" invisible="1"/>
-                        <button string="Landed Costs" type="object"
-                                name="action_view_landed_costs"
-                                class="oe_stat_button" icon="fa-plus-square"
-                                invisible="not landed_costs_ids"/>
-                        <button type="object"
-                                name="action_view_receptions"
-                                class="oe_stat_button" icon="fa-truck"
-                                invisible="count_reception == 0">
-                            <field name="count_reception" widget="statinfo" string="Receptions"/>
-                        </button>
-                        <button type="object"
-                                name="action_view_purchases"
-                                class="oe_stat_button" icon="fa-shopping-cart"
+                        <button type="object" name="action_view_purchases" class="oe_stat_button" icon="fa-shopping-cart"
                                 invisible="count_purchases == 0">
-                            <field name="count_purchases" widget="statinfo" string="Purchases"/>
+                            <field name="count_purchases" widget="statinfo" string="Achats"/>
                         </button>
-                        <button  type="object"
-                                name="open_invoice_transit"
-                                class="oe_stat_button" icon="fa-list"
-                                groups="import_folder.group_import_folder"
-                                >
-                             <field name="count_transit_invoice" widget="statinfo" string="Facture Transitaire"/>
+                        <button type="object" name="action_view_receptions" class="oe_stat_button" icon="fa-truck"
+                                invisible="count_reception == 0">
+                            <field name="count_reception" widget="statinfo" string="Réceptions"/>
                         </button>
-                        <button  type="object"
-                                name="open_invoice_local"
-                                class="oe_stat_button" icon="fa-list"
-                                groups="import_folder.group_import_folder"
-                                >
-                             <field name="count_local_invoice" widget="statinfo" string="Facture Local"/>
+                        <button type="object" name="action_view_landed_costs" class="oe_stat_button" icon="fa-plus-square"
+                                invisible="count_landed_costs == 0">
+                            <field name="count_landed_costs" widget="statinfo" string="Frais d'approche"/>
                         </button>
-                        <button  type="object"
-                                name="open_invoice_douane"
-                                class="oe_stat_button" icon="fa-list"
-                                groups="import_folder.group_import_folder"
-                                >
-                             <field name="count_douane_invoice" widget="statinfo" string="Facture Douane"/>
+                        <button type="object" name="action_view_foreign_invoices" class="oe_stat_button" icon="fa-globe"
+                                groups="import_folder.group_import_folder" invisible="count_foreign_invoice == 0">
+                            <field name="count_foreign_invoice" widget="statinfo" string="F. étrangères"/>
                         </button>
-                        <button  type="object"
-                                name="open_invoice_strange"
-                                class="oe_stat_button" icon="fa-list"
-                                groups="import_folder.group_import_folder"
-                                >
-                             <field name="count_strange_invoice" widget="statinfo" string="Facture Etrangère"/>
+                        <button type="object" name="action_view_transit_invoices" class="oe_stat_button" icon="fa-anchor"
+                                groups="import_folder.group_import_folder">
+                            <field name="count_transit_invoice" widget="statinfo" string="F. transitaire"/>
+                        </button>
+                        <button type="object" name="action_view_customs_invoices" class="oe_stat_button" icon="fa-university"
+                                groups="import_folder.group_import_folder">
+                            <field name="count_customs_invoice" widget="statinfo" string="F. douane"/>
+                        </button>
+                        <button type="object" name="action_view_local_invoices" class="oe_stat_button" icon="fa-file-text-o"
+                                groups="import_folder.group_import_folder">
+                            <field name="count_local_invoice" widget="statinfo" string="F. locales"/>
                         </button>
                     </div>
+                    <widget name="web_ribbon" title="En retard" bg_color="text-bg-danger" invisible="not is_late"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" readonly="state != 'draft'"/></h1>
+                    </div>
                     <group>
-                        <group>
-                            <field name="name" placeholder="Enter Folder Name" required="1" readonly="state != 'draft'"/>
-                            <field name="reference" placeholder="Enter Reference" readonly="state != 'draft'"/>
-                            <field name="port_of_embarkation" readonly="state != 'draft'"/>
-                            <field name="shipping_company" readonly="state != 'draft'"/>
+                        <group string="Dossier">
+                            <field name="partner_id" readonly="state != 'draft'" options="{'no_quick_create': True}"
+                                   context="{'res_partner_search_mode': 'supplier'}"/>
+                            <field name="reference" readonly="state == 'closed'"/>
                             <field name="opening_date" readonly="state != 'draft'"/>
+                            <field name="company_id" groups="base.group_multi_company" readonly="state != 'draft'"/>
                         </group>
-                        <group>
-                            <!--
-                                                        <field name="purchase_order_reference" widget="many2many_tags"/>
-                            -->
-                            <!--
-                                                        <field name="reception_reference" widget="many2many_tags"/>
-                            -->
-                            <field name="etd" placeholder="Estimated Time of Departure"/>
-                            <field name="eta" placeholder="Estimated Time of Arrival"/>
-                            <field name="company_id"/>
+                        <group string="Planning">
+                            <field name="etd" readonly="state in ('received', 'closed')"/>
+                            <field name="eta" readonly="state in ('received', 'closed')"/>
+                            <field name="arrival_date" readonly="state == 'closed'" required="state == 'in_transit'"/>
+                            <field name="reception_date" invisible="not reception_date"/>
+                            <field name="closing_date" invisible="not closing_date"/>
+                            <field name="is_late" invisible="1"/>
                         </group>
-                    </group>
-                    <group>
-                        <field name="comment" widget="text"/>
                     </group>
                     <notebook>
-                        <page name="purchases" string="Purchases">
-                            <field name="purchase_order_ids" readonly="1"/>
+                        <page name="domiciliation" string="Domiciliation">
+                            <group>
+                                <group>
+                                    <field name="domiciliation_bank_id" readonly="state not in ('draft', 'domiciliation')"
+                                           required="state == 'domiciliation'"/>
+                                    <field name="domiciliation_number" readonly="state not in ('draft', 'domiciliation')"
+                                           required="state == 'domiciliation'"/>
+                                    <field name="domiciliation_date" readonly="state not in ('draft', 'domiciliation')"/>
+                                </group>
+                            </group>
                         </page>
-                        <page name="invoices" string="Invoices">
-                            <field name="invoice_ids" readonly="1">
+                        <page name="shipping" string="Transport">
+                            <group>
+                                <group>
+                                    <field name="shipping_mode" readonly="state in ('received', 'closed')"/>
+                                    <field name="shipping_company" readonly="state in ('received', 'closed')"/>
+                                    <field name="bill_of_lading" readonly="state in ('received', 'closed')"
+                                           required="state == 'in_transit'"/>
+                                    <field name="tracking_number" readonly="state in ('received', 'closed')"/>
+                                </group>
+                                <group>
+                                    <field name="port_of_embarkation_id" readonly="state in ('received', 'closed')"/>
+                                    <field name="port_of_arrival_id" readonly="state in ('received', 'closed')"/>
+                                </group>
+                            </group>
+                        </page>
+                        <page name="customs" string="Dédouanement">
+                            <group>
+                                <group>
+                                    <field name="forwarder_id" readonly="state == 'closed'"/>
+                                    <field name="customs_declaration" readonly="state == 'closed'"/>
+                                    <field name="customs_date" readonly="state == 'closed'"/>
+                                </group>
+                            </group>
+                        </page>
+                        <page name="purchases" string="Achats">
+                            <field name="purchase_order_ids" readonly="1">
                                 <list>
+                                    <field name="name"/>
+                                    <field name="partner_ref" optional="show"/>
+                                    <field name="date_order" optional="show"/>
+                                    <field name="date_planned" optional="hide"/>
+                                    <field name="amount_total" sum="Total" widget="monetary"/>
+                                    <field name="currency_id" column_invisible="True"/>
+                                    <field name="receipt_status" widget="badge" optional="show"
+                                           decoration-success="receipt_status == 'full'"
+                                           decoration-warning="receipt_status == 'partial'"
+                                           decoration-info="receipt_status == 'pending'"/>
+                                    <field name="state" widget="badge" optional="show"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page name="invoices" string="Factures">
+                            <field name="invoice_ids" readonly="1">
+                                <list decoration-muted="state == 'cancel'">
                                     <field name="import_type"/>
                                     <field name="name"/>
                                     <field name="partner_id"/>
+                                    <field name="ref" optional="show"/>
                                     <field name="invoice_date"/>
-                                    <field name="invoice_date_due"/>
-                                    <field name="amount_untaxed_signed"/>
-                                    <field name="amount_total_signed"/>
-                                    <field name="state"/>
+                                    <field name="invoice_date_due" optional="hide"/>
+                                    <field name="amount_untaxed_signed" sum="Total HT" string="HT"/>
+                                    <field name="amount_total_signed" sum="Total TTC" string="TTC"/>
+                                    <field name="payment_state" widget="badge" optional="show"
+                                           decoration-success="payment_state in ('paid', 'in_payment')"
+                                           decoration-warning="payment_state == 'partial'"/>
+                                    <field name="state" widget="badge"
+                                           decoration-success="state == 'posted'"
+                                           decoration-info="state == 'draft'"/>
                                 </list>
                             </field>
                         </page>
-                        <page string="Matrix">
-                            <field name="matrix_ids" widget="x2many_2d_matrix" field_x_axis="title" field_y_axis="product_name" field_value="value">
+                        <page name="costs" string="Coûts de revient" invisible="not count_landed_costs">
+                            <button name="action_compute_cost_lines" type="object" string="Recalculer" icon="fa-refresh"
+                                    class="btn-secondary mb-2"/>
+                            <field name="cost_line_ids">
                                 <list>
-                                    <field name="product_name"/>
-                                    <field name="title"/>
-                                    <field name="value"/>
+                                    <field name="purchase_line_id" optional="hide"/>
+                                    <field name="product_id"/>
+                                    <field name="quantity"/>
+                                    <field name="uom_id" optional="show"/>
+                                    <field name="purchase_price_unit" optional="show"/>
+                                    <field name="purchase_currency_id" column_invisible="True"/>
+                                    <field name="company_currency_id" column_invisible="True"/>
+                                    <field name="base_cost_unit"/>
+                                    <field name="landed_cost_unit"/>
+                                    <field name="final_cost_unit" decoration-bf="1"/>
+                                    <field name="landed_cost_rate" widget="float" digits="[16, 3]" optional="show"/>
+                                    <field name="base_cost" sum="Total" optional="hide"/>
+                                    <field name="landed_cost" sum="Total" optional="show"/>
+                                    <field name="final_cost" sum="Total" optional="show"/>
                                 </list>
                             </field>
-
+                        </page>
+                        <page name="notes" string="Notes">
+                            <field name="comment" placeholder="Notes internes sur le dossier..."/>
                         </page>
                     </notebook>
                 </sheet>
+                <chatter/>
             </form>
         </field>
     </record>
+
     <record id="action_import_folder" model="ir.actions.act_window">
-        <field name="name">Import Folders</field>
+        <field name="name">Dossiers d'importation</field>
         <field name="res_model">import.folder</field>
-        <field name="view_mode">list,form</field>
+        <field name="view_mode">list,kanban,form</field>
+        <field name="search_view_id" ref="view_import_folder_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Créer un dossier d'importation</p>
+            <p>Suivez chaque importation de la domiciliation à la clôture, et calculez les coûts de revient.</p>
+        </field>
     </record>
 
-
-    <!-- Sous-menu Import Folders -->
-    <menuitem id="menu_import_folder" name="Import Folders" groups="import_folder.group_import_folder" parent="purchase.menu_purchase_root" action="action_import_folder" sequence="20"/>
-
+    <menuitem id="menu_import_root" name="Importations" parent="purchase.menu_purchase_root" sequence="20"
+              groups="import_folder.group_import_folder"/>
+    <menuitem id="menu_import_folder" name="Dossiers d'importation" parent="menu_import_root" action="action_import_folder" sequence="10"/>
 </odoo>

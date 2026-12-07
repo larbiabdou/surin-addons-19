@@ -1,12 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <odoo>
-    <record id='view_stock_landed_cost_form' model='ir.ui.view'>
-        <field name="name">landed.cost.form</field>
+    <record id="view_stock_landed_cost_form" model="ir.ui.view">
+        <field name="name">stock.landed.cost.form.import.folder</field>
         <field name="model">stock.landed.cost</field>
         <field name="inherit_id" ref="stock_landed_costs.view_stock_landed_cost_form"/>
         <field name="arch" type="xml">
             <xpath expr="//button[@name='button_validate']" position="after">
-                <button name="button_reset_to_draft" type="object" string="Reset to draft" invisible="state != 'done'"/>
+                <button name="button_reset_to_draft" type="object" string="Remettre en brouillon"
+                        invisible="state != 'done'" groups="account.group_account_manager"
+                        confirm="L'écriture comptable sera extournée et les réceptions revalorisées sans ces frais. Continuer ?"/>
+            </xpath>
+            <xpath expr="//field[@name='date']" position="after">
+                <field name="import_folder_id" readonly="state != 'draft'"/>
             </xpath>
         </field>
     </record>

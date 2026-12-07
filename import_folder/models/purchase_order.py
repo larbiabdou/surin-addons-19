@@ -1,23 +1,26 @@
-from odoo import api, fields, models
+from odoo import _, api, fields, models
+from odoo.exceptions import ValidationError
 
 
 class PurchaseOrder(models.Model):
     _inherit = 'purchase.order'
 
     import_folder_id = fields.Many2one(
-        comodel_name='import.folder',
-        string='Import folder',
-        required=False)
+        'import.folder', string="Dossier d'importation", index='btree_not_null', copy=False,
+        domain="[('state', '!=', 'closed'), ('partner_id', '=', commercial_partner_id)]")
+    commercial_partner_id = fields.Many2one(related='partner_id.commercial_partner_id')
 
-    is_import_folder = fields.Boolean(
-        string='Is import folder',
-        required=False)
+    @api.constrains('import_folder_id', 'partner_id')
+    def _check_import_folder_partner(self):
+        for order in self.filtered('import_folder_id'):
+            if order.partner_id.commercial_partner_id != order.import_folder_id.partner_id:
+                raise ValidationError(_(
+                    "La commande %(order)s doit être passée auprès du fournisseur du dossier %(folder)s (%(partner)s).",
+                    order=order.name, folder=order.import_folder_id.name, partner=order.import_folder_id.partner_id.name))
 
     def _prepare_invoice(self):
         invoice_vals = super()._prepare_invoice()
-        invoice_vals['is_import_folder'] = self.is_import_folder
         if self.import_folder_id:
             invoice_vals['import_folder_id'] = self.import_folder_id.id
-            invoice_vals['import_type'] = 'strange'
+            invoice_vals['import_type'] = 'foreign'
         return invoice_vals
-
